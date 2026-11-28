@@ -82,6 +82,17 @@ Only once your track is working end to end:
 - a Looker Studio report (Core and Lead tracks)
 - a short note on how you'd change the design for streaming, e.g. with Pub/Sub and Dataflow
 
+## Local development (Core track)
+
+Install the runtime and test dependencies, then run the parser and ingestion unit tests:
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+`main.py` is the Cloud Functions entry point for Cloud Storage object-finalize events. It processes files under `landing/`, normalizes each feed, retains source metadata and the original row payload in `bronze.raw_counters`, and uses the object generation to make BigQuery load-job retries idempotent. The function's runtime identity needs permission to read the landing bucket and create jobs/write rows in the Bronze dataset.
+
 ## Using AI tools
 
 You may use Claude, Copilot, Gemini, ChatGPT or any other assistant. We use them too. Two conditions:
