@@ -22,11 +22,11 @@ This checklist is ordered so prerequisites come before dependent work. Check off
 
 - [x] Create a private copy of the assessment repository and clone it into this workspace.
 - [x] Send the `arcinsights` collaborator invitation.
-- [ ] Confirm `arcinsights` accepted the invitation.
+- [x] Confirm `arcinsights` accepted the invitation.
 - [x] Confirm the assigned track is Core and record the deadline.
 - [x] Create the GCP project.
 - [x] Create the £10 budget alert.
-- [ ] Verify the budget applies only to this assessment project, is £10/month, and has email alerts enabled at the intended thresholds.
+- [x] Verify the budget applies only to this assessment project, is £10/month, and has email alerts enabled at the intended thresholds.
 - [x] Create the local Python virtual environment and generate the sample data.
 - [x] Keep generated data and credentials out of Git.
 
@@ -36,8 +36,8 @@ This checklist is ordered so prerequisites come before dependent work. Check off
 - [x] Upload `output/landing/` and `output/reference/` to the bucket.
 - [x] Confirm the three arrival-date folders and `reference/cells.csv` are present.
 - [x] Create BigQuery datasets named `bronze`, `silver`, and `gold`.
-- [ ] Verify all three datasets are in `europe-west2` (BigQuery dataset locations cannot be changed after creation).
-- [ ] Confirm the bucket contains 38 feed files: 11 in `2026-11-02`, 14 in `2026-11-03`, and 13 in `2026-11-04`.
+- [x] Verify all three datasets are in `europe-west2` (BigQuery dataset locations cannot be changed after creation).
+- [x] Confirm the bucket contains 38 feed files: 11 in `2026-11-02`, 14 in `2026-11-03`, and 13 in `2026-11-04`.
 
 ## 3. Deploy and verify the ingestion function
 
@@ -46,10 +46,10 @@ This checklist is ordered so prerequisites come before dependent work. Check off
 - [x] Preserve source URI, object generation, row number, load time, original row payload, and validation errors.
 - [x] Use a stable BigQuery load-job ID based on bucket, object name, and object generation to make event retries idempotent.
 - [x] Add local tests for normalization and ingestion helpers.
-- [ ] Create or confirm a least-privilege runtime service account:
-  - Read objects from the landing bucket.
-  - Create BigQuery jobs in the project.
-  - Write to the `bronze` dataset.
+- [x] Create the `arcinsight-ingest` runtime service account without creating a key.
+  - [x] Read objects from the landing bucket (`Storage Object Viewer` on the bucket).
+  - [x] Create BigQuery jobs in the project (`BigQuery Job User`).
+  - [x] Write to the `bronze` dataset (`BigQuery Data Editor` on that dataset only).
 - [ ] Enable required Google Cloud APIs for Cloud Functions (2nd gen), Eventarc, Cloud Build, Artifact Registry, Cloud Storage, and BigQuery.
 - [ ] Deploy `main.py` as a Cloud Functions (2nd gen) service using Python 3.11 in `europe-west2`, triggered by objects finalized in the landing bucket.
 - [ ] Set and verify deployment configuration: `RAW_TABLE_ID=arcinsight-de-assess-hitesh.bronze.raw_counters` and `BIGQUERY_LOCATION=europe-west2`.
