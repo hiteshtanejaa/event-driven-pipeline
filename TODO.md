@@ -50,7 +50,7 @@ This checklist is ordered so prerequisites come before dependent work. Check off
   - [x] Read objects from the landing bucket (`Storage Object Viewer` on the bucket).
   - [x] Create BigQuery jobs in the project (`BigQuery Job User`).
   - [x] Write to the `bronze` dataset (`BigQuery Data Editor` on that dataset only).
-- [ ] Enable required Google Cloud APIs for Cloud Functions (2nd gen), Eventarc, Cloud Build, Artifact Registry, Cloud Storage, and BigQuery.
+- [x] Enable Cloud Functions (2nd gen), Eventarc, Cloud Run, Cloud Build, Artifact Registry, Logging, Pub/Sub, Cloud Storage, and BigQuery APIs.
 - [ ] Deploy `main.py` as a Cloud Functions (2nd gen) service using Python 3.11 in `europe-west2`, triggered by objects finalized in the landing bucket.
 - [ ] Set and verify deployment configuration: `RAW_TABLE_ID=arcinsight-de-assess-hitesh.bronze.raw_counters` and `BIGQUERY_LOCATION=europe-west2`.
 - [ ] Upload one small test feed after deployment and verify that the function runs and creates/loads `bronze.raw_counters`.
