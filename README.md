@@ -93,6 +93,55 @@ python -m pytest
 
 `main.py` is the Cloud Functions entry point for Cloud Storage object-finalize events. It processes files under `landing/`, normalizes each feed, retains source metadata and the original row payload in `bronze.raw_counters`, and uses the object generation to make BigQuery load-job retries idempotent. The function's runtime identity needs permission to read the landing bucket and create jobs/write rows in the Bronze dataset.
 
+To backfill objects that were uploaded before the event trigger was deployed, install the runtime dependencies and run the one-time script from the source directory:
+
+```bash
+pip install -r requirements.txt
+python -m pipeline.backfill \
+  --project=arcinsight-de-assess-hitesh \
+  --bucket=arcinsight-de-assess-hitesh-landing
+```
+
+The script processes each non-directory object under `landing/` using its current generation and the same ingestion function as the event handler. It reports per-object failures and exits nonzero if any object fails. Reprocessing an already loaded object generation, including the smoke-test object, is safe because its BigQuery load-job ID is stable.
+
+## Silver layer
+
+`sql/silver.sql` creates or replaces `silver.quarantine_counters` and `silver.counters`. It keeps invalid Bronze records with readable reasons in quarantine, chooses the newest valid record per cell and 15-minute interval with deterministic tie-breakers, and left-joins the cell reference so unknown cell IDs remain in Silver with `is_reference_cell = FALSE`.
+
+Run the script from the repository root in an authenticated Cloud Shell session:
+
+```bash
+bq query --project_id=arcinsight-de-assess-hitesh \
+  --location=europe-west2 \
+  --use_legacy_sql=false "$(cat sql/silver.sql)"
+```
+
+## Gold layer
+
+`sql/gold.sql` creates or replaces `gold.daily_cell_kpis`, with one row per cell and UTC date. It calculates counter-weighted setup success and drop rates, sums traffic using the documented `1,024 MB = 1 GB` convention, averages interval availability, and records the peak interval average active users. It includes interval coverage and reference attributes, and partitions by report date while clustering by cell and region.
+
+The current table includes the one-row `vendor_a_smoke_test.csv` upload on 2026-11-05; the generated assessment feeds cover 2026-11-02 through 2026-11-04.
+
+Run it after the Silver tables have been created:
+
+```bash
+bq query --project_id=arcinsight-de-assess-hitesh \
+  --location=europe-west2 \
+  --use_legacy_sql=false "$(cat sql/gold.sql)"
+```
+
+## Data quality checks
+
+`sql/data_quality.sql` creates or replaces `gold.data_quality_results` with a timestamped result for each check. It checks Silver uniqueness, invalid-row routing, quarantine reasons, reference flags, Gold uniqueness, interval-count limits, and incomplete coverage. Incomplete coverage is reported as a warning because quarantined intervals, sparse unknown-cell data, and the one-row smoke-test day are known contributors.
+
+Run it after the Silver and Gold tables have been created:
+
+```bash
+bq query --project_id=arcinsight-de-assess-hitesh \
+  --location=europe-west2 \
+  --use_legacy_sql=false "$(cat sql/data_quality.sql)"
+```
+
 ## Using AI tools
 
 You may use Claude, Copilot, Gemini, ChatGPT or any other assistant. We use them too. Two conditions:
