@@ -19,8 +19,8 @@ SELECT
     AS setup_success_rate_pct,
   SAFE_DIVIDE(SUM(erab_drops), SUM(rrc_success)) * 100
     AS drop_rate_pct,
-  SAFE_DIVIDE(SUM(dl_volume_mb), 1024 * 1024) AS downlink_gb,
-  SAFE_DIVIDE(SUM(ul_volume_mb), 1024 * 1024) AS uplink_gb,
+  SAFE_DIVIDE(SUM(dl_volume_mb), 1024) AS downlink_gb,
+  SAFE_DIVIDE(SUM(ul_volume_mb), 1024) AS uplink_gb,
   AVG(availability_pct) AS avg_availability_pct,
   MAX(avg_active_users) AS peak_avg_active_users
 FROM `arcinsight-de-assess-hitesh.silver.counters`
