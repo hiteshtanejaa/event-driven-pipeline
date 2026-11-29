@@ -15,11 +15,11 @@ This checklist is ordered so prerequisites come before dependent work. Check off
 - The GCS bucket is in `europe-west2`, uses Standard storage, and is not public.
 - The user reports that the GCP project, £10 budget alert, and BigQuery `bronze`, `silver`, and `gold` datasets have been created. Verify the budget scope and all dataset locations in the Console.
 - Normalization and ingestion are committed; the backfill runner is implemented and tested but still needs to be committed and pushed.
-- Eight local pytest tests pass. Running the parser across all 38 generated feed files produced 17,880 rows; 36 rows have validation errors. Unknown cell IDs are retained rather than treated as invalid.
+- 25 tests pass, including an opt-in BigQuery integration test of the Silver SQL using temporary tables. Running the parser across all 38 generated feed files produced 17,880 rows; 36 rows have validation errors. Unknown cell IDs are retained rather than treated as invalid.
 - The Cloud Function is deployed and ACTIVE in `europe-west2`, with the landing-bucket finalized-event trigger and required environment variables configured. The `vendor_a_smoke_test.csv` event loaded one row into `bronze.raw_counters`. The backfill runner processed 39 objects (the 38 assessment feeds plus the smoke test) with zero failures. A BigQuery check found no duplicate rows for the same object generation and source row number.
 - The Silver tables are created: `silver.counters` contains 17,246 valid unique intervals, and `silver.quarantine_counters` contains 36 invalid source rows. Silver retains 13 valid rows for unknown cell `C99999`; a check found no duplicate cell/interval keys and no missing quarantine reasons.
 - The Gold table `gold.daily_cell_kpis` contains 184 cell-day rows across November 2–5, including the one-row November 5 smoke test. Daily counts, sample cells, duplicate keys, and traffic conversion were checked; recomputing traffic from Silver returned zero mismatched Gold rows. Gold converts normalized MB to GB by dividing by 1,024.
-- The persisted data-quality snapshot was refreshed at 2026-11-29 04:52 UTC: seven checks pass and the incomplete-coverage check warns on 45 cell-days; no checks failed. A follow-up audit of the 41 incomplete reference-cell days across Nov 2–4 found 48 missing interval slots: 14 have invalid Bronze row(s) and no valid Silver replacement (15 source rows, because one slot has two invalid versions), while 34 have no Bronze row matching both `cell_id` and `period_start`. No missing slot has a valid Bronze row absent from Silver. The one-row Nov 5 smoke test and three sparse `C99999` days account for the other four warned cell-days. A query of quarantined rows found 20 source rows with unusable keys (13 blank cell IDs and 7 non-ISO timestamps); these may explain some unmatched slots, but cannot be assigned to a specific cell/interval without reliable source keys.
+- The persisted data-quality snapshot was refreshed at 2026-11-29 04:52 UTC: seven checks pass and the incomplete-coverage check warns on 45 cell-days; no checks failed. A follow-up audit of the 41 incomplete reference-cell days across Nov 2–4 found 48 missing interval slots: 14 have invalid Bronze row(s) and no valid Silver replacement (15 source rows, because one slot has two invalid versions), while 34 have no exact Bronze `(cell_id, period_start)` key. Inspection of the generated source files and their deterministic generator order attributes these 34 to 13 blank cell IDs, 7 malformed `BST` timestamps, and 14 cell IDs overwritten as `C99999`; one `C99999` row also has a negative volume, and a resend duplicates one of the 14 unique intervals. Unaffected source IDs and timestamps match the generator's row ordering. No source records were repaired. The one-row Nov 5 smoke test and three sparse `C99999` days account for the other four warned cell-days.
 
 ## 1. Confirm access, project, and local setup
 
@@ -72,7 +72,7 @@ This checklist is ordered so prerequisites come before dependent work. Check off
 - [x] Deduplicate valid rows by `(cell_id, period_start)`, choosing the greatest `generated_at`.
 - [x] Add deterministic tie-breakers for equal export timestamps, such as load time and source URI.
 - [x] Document the selected policy: quarantine invalid versions and use the newest valid version, falling back to an older valid version when a newer correction is invalid.
-- [ ] Add a focused test for falling back to an older valid version when a newer correction is invalid.
+- [x] Add a focused test for falling back to an older valid version when a newer correction is invalid.
 - [x] Verify the same file event does not inflate Silver or downstream counts.
 
 ## 5. Build the Gold daily KPI table
@@ -89,10 +89,10 @@ This checklist is ordered so prerequisites come before dependent work. Check off
 ## 6. Add data quality checks and tests
 
 - [x] Add pytest coverage for vendor normalization, KB-to-MB conversion, invalid values, unknown cells, and idempotent job IDs.
-- [ ] Add tests for malformed/missing fields, availability boundaries, negative counters, and correction/deduplication behavior.
+- [x] Add tests for malformed/missing fields, availability boundaries, negative counters, and correction/deduplication behavior.
 - [x] Add at least four readable checks, such as file-to-row counts, duplicate keys, null keys, invalid/quarantined rows, and freshness.
 - [x] Store or display check results in BigQuery so a reviewer can inspect them.
-- [ ] Run the full test suite and an end-to-end test after deployment.
+- [x] Run the full test suite and verify the deployed function and Bronze/Silver/Gold/DQ outputs.
 
 ## 7. Document, capture evidence, and submit
 

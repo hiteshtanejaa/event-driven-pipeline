@@ -1,8 +1,8 @@
 # Submission
 
-**Name:** [Add your name]
+**Name:** Hitesh Taneja
 **Track:** Core
-**Time spent:** [Add your approximate total]
+**Time spent:** Approximately 8 hours (active work)
 
 ## What I built
 
@@ -27,7 +27,8 @@ The latest persisted run was checked at **2026-11-29 04:52 UTC**: **7 PASS, 1 WA
 - Bronze contains 17,881 rows from 39 objects; 36 source rows have validation errors.
 - Silver contains 17,246 valid unique intervals and retains 13 valid intervals for unknown cell `C99999`. There are no duplicate Silver cell/interval keys, and every invalid Bronze row has a quarantine record with a reason.
 - Gold contains 184 cell-day rows for November 2–5, including the one-row November 5 smoke test. There are no duplicate cell-day keys. Traffic values were recomputed from Silver using `1,024 MB = 1 GB`; the verification query found **0 mismatched rows**.
-- The coverage check warns on 45 incomplete cell-days. This includes 41 incomplete reference-cell days across November 2–4 and four expected partial cases: the smoke-test day and three sparse `C99999` days. The reference-cell days have 48 missing interval slots: 14 slots have invalid Bronze source rows with no valid Silver replacement (15 source rows because one slot has two invalid versions), and 34 have no Bronze row matching both cell ID and interval timestamp. No valid Bronze row was found missing from Silver. A further 20 quarantined rows have unusable keys (13 blank cell IDs and 7 non-ISO timestamps); they may account for some unmatched slots, but cannot be attributed reliably to a specific cell and interval.
+- The coverage check warns on 45 incomplete cell-days. This includes 41 incomplete reference-cell days across November 2–4 and four expected partial cases: the smoke-test day and three sparse `C99999` days. The reference-cell days have 48 missing interval slots: 14 have invalid Bronze source rows with no valid Silver replacement (15 source rows because one slot has two invalid versions), and 34 have no exact Bronze `(cell_id, period_start)` key.
+- Inspection of the original feeds and `data/generate_data.py` attributes those 34 unmatched slots to 13 blank cell IDs, 7 malformed `period_start` values with a `BST` suffix, and 14 cell IDs overwritten as `C99999`. The generator's deterministic row ordering matched all unaffected source IDs and timestamps. One `C99999` row also has a negative volume, and a resend duplicates one of the 14 unique `C99999` intervals. No source rows were repaired: invalid rows remain quarantined and unknown IDs remain flagged. No valid Bronze row was found missing from Silver.
 
 ## Evidence screenshots
 
@@ -38,19 +39,15 @@ The latest persisted run was checked at **2026-11-29 04:52 UTC**: **7 PASS, 1 WA
 
 ## Cost and query bytes
 
-- Typical query bytes scanned before Gold: [Measure and enter bytes scanned for the chosen Bronze/Silver query.]
-- Typical query bytes scanned after Gold: [Measure and enter bytes scanned for the equivalent partition-filtered Gold query.]
-- Estimated monthly cost if left running: [Calculate from actual storage, query, function, and related usage; state whether free-trial credits are excluded.]
+- For the equivalent setup-success-rate query over November 2–4 for cells `C00028` and `C99999`, Silver processed **538.94 KB** before Gold, while the partition-filtered Gold query processed **4.29 KB**—about **99.2% fewer bytes processed**. Both queries were run uncached and billed **10 MB** each, so this small benchmark demonstrates lower bytes scanned, not lower billed bytes per query.
+- Estimated monthly cost if left running: approximately **£0.05/month gross**, based on the [Google Cloud Pricing Calculator estimate](docs/Cost%20Estimate%20Summary.csv). Inputs include 18.9 MiB of BigQuery storage and 1.5 GiB queried monthly; 0.02 GiB of London Standard Cloud Storage; 1,000 Cloud Run function requests/month at 512 MiB, 0.333 vCPU, and 5 seconds/request; 0.01 GiB of logs with 30-day retention; and 0.14 GiB in Artifact Registry. Free-trial credits are excluded. Eventarc was not listed in the calculator, and Cloud Build is treated as a deployment-time rather than recurring cost.
 
 ## AI tools
 
-GitHub Copilot in VS Code was used for implementation assistance, SQL review/debugging, documentation, and step-by-step development help. I ran the Cloud Shell commands and verified the resulting BigQuery outputs. [Add any other AI tools you used.]
+GitHub Copilot in VS Code was used for implementation assistance, SQL review/debugging, documentation, and step-by-step development help. I ran the Cloud Shell commands and verified the resulting BigQuery outputs.
 
 ## What's missing, and what I'd do next
 
-- Inspect the original feed rows for the 34 unmatched reference-cell interval slots. Do not infer missing cell IDs or timestamps; keep invalid rows quarantined unless the source format provides a reliable correction.
-- Add focused tests for malformed and missing fields, availability boundaries, negative counters, correction/deduplication, and fallback to an older valid version when a newer correction is invalid.
-- Record before/after bytes scanned and the monthly cost estimate.
 - Commit and push the remaining work, confirm collaborator access, and complete the walkthrough preparation.
 
 ## How to run it
