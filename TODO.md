@@ -102,7 +102,7 @@ This checklist is ordered so prerequisites come before dependent work. Check off
 - [ ] Measure bytes scanned for a typical query before and after the Gold table's partitioning/clustering.
 - [ ] Estimate monthly costs from the actual resources and usage; distinguish gross usage from free-trial credits.
 - [ ] Disclose AI tools used and what they helped with; be prepared to explain and modify every submitted part without an assistant.
-- [ ] Add screenshots to `docs/screenshots/`: BigQuery datasets, a Gold sample, quarantine rows, and data-quality results.
+- [x] Add screenshots to `docs/screenshots/`: BigQuery datasets, a Gold sample, quarantine rows, and data-quality results.
 - [ ] Keep the README run/deploy instructions accurate and tested.
 - [ ] Commit work in small steps and push all required commits to the private repository before **Monday, 30 November 2026, 2:00 PM**.
 - [ ] Confirm the `arcinsights` collaborator can access the pushed work.

@@ -29,6 +29,13 @@ The latest persisted run was checked at **2026-11-29 04:52 UTC**: **7 PASS, 1 WA
 - Gold contains 184 cell-day rows for November 2–5, including the one-row November 5 smoke test. There are no duplicate cell-day keys. Traffic values were recomputed from Silver using `1,024 MB = 1 GB`; the verification query found **0 mismatched rows**.
 - The coverage check warns on 45 incomplete cell-days. This includes 41 incomplete reference-cell days across November 2–4 and four expected partial cases: the smoke-test day and three sparse `C99999` days. The reference-cell days have 48 missing interval slots: 14 slots have invalid Bronze source rows with no valid Silver replacement (15 source rows because one slot has two invalid versions), and 34 have no Bronze row matching both cell ID and interval timestamp. No valid Bronze row was found missing from Silver. A further 20 quarantined rows have unusable keys (13 blank cell IDs and 7 non-ISO timestamps); they may account for some unmatched slots, but cannot be attributed reliably to a specific cell and interval.
 
+## Evidence screenshots
+
+- [BigQuery datasets and locations](docs/screenshots/bigquery-datasets.png)
+- [Gold daily KPI sample](docs/screenshots/gold-daily-kpis.png)
+- [Silver quarantine sample](docs/screenshots/silver-quarantine.png)
+- [Data-quality results](docs/screenshots/data-quality-results.png)
+
 ## Cost and query bytes
 
 - Typical query bytes scanned before Gold: [Measure and enter bytes scanned for the chosen Bronze/Silver query.]
@@ -44,7 +51,6 @@ GitHub Copilot in VS Code was used for implementation assistance, SQL review/deb
 - Inspect the original feed rows for the 34 unmatched reference-cell interval slots. Do not infer missing cell IDs or timestamps; keep invalid rows quarantined unless the source format provides a reliable correction.
 - Add focused tests for malformed and missing fields, availability boundaries, negative counters, correction/deduplication, and fallback to an older valid version when a newer correction is invalid.
 - Record before/after bytes scanned and the monthly cost estimate.
-- Capture screenshots of the BigQuery datasets, a Gold sample, quarantine rows, and the latest data-quality results in `docs/screenshots/`.
 - Commit and push the remaining work, confirm collaborator access, and complete the walkthrough preparation.
 
 ## How to run it
