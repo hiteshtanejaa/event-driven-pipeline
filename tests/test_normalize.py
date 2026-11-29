@@ -3,6 +3,7 @@ from decimal import Decimal
 
 import pyarrow as pa
 import pyarrow.parquet as parquet
+import pytest
 
 from pipeline.normalize import normalize_file, normalize_record
 
@@ -68,6 +69,72 @@ def test_invalid_values_are_reported_and_raw_payload_is_kept():
     assert "rrc_success must not exceed rrc_attempts" in row.validation_errors
     assert "dl_volume_mb must not be negative" in row.validation_errors
     assert row.raw_payload
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "expected_error"),
+    [
+        ("cell_id", None, "cell_id is required"),
+        ("period_start", "", "period_start is required"),
+        ("generated_at", None, "generated_at is required"),
+        ("rrc_attempts", None, "rrc_attempts is required"),
+        ("rrc_attempts", "not-a-number", "rrc_attempts must be numeric"),
+        ("rrc_attempts", "1.5", "rrc_attempts must be an integer"),
+    ],
+)
+def test_reports_missing_and_malformed_fields(field, value, expected_error):
+    record = vendor_a_record()
+    record[field] = value
+
+    row = normalize_record(record, "vendor_a", "vendor_a_batch.csv")
+
+    assert expected_error in row.validation_errors
+
+
+@pytest.mark.parametrize("value", ["0", "100"])
+def test_accepts_availability_boundaries(value):
+    record = vendor_a_record()
+    record["availability_pct"] = value
+
+    row = normalize_record(record, "vendor_a", "vendor_a_batch.csv")
+
+    assert row.validation_errors == ()
+
+
+@pytest.mark.parametrize(
+    ("value", "expected_error"),
+    [
+        ("-0.01", "availability_pct must not be negative"),
+        ("100.01", "availability_pct must not exceed 100"),
+    ],
+)
+def test_rejects_availability_outside_boundaries(value, expected_error):
+    record = vendor_a_record()
+    record["availability_pct"] = value
+
+    row = normalize_record(record, "vendor_a", "vendor_a_batch.csv")
+
+    assert expected_error in row.validation_errors
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "rrc_attempts",
+        "rrc_success",
+        "erab_drops",
+        "dl_volume_mb",
+        "ul_volume_mb",
+        "avg_active_users",
+    ],
+)
+def test_rejects_negative_counters_and_metrics(field):
+    record = vendor_a_record()
+    record[field] = "-1"
+
+    row = normalize_record(record, "vendor_a", "vendor_a_batch.csv")
+
+    assert f"{field} must not be negative" in row.validation_errors
 
 
 def test_reads_csv_and_parquet_feed_files(tmp_path):
