@@ -8,18 +8,7 @@
 
 An event-driven GCP pipeline ingests vendor counter files from Cloud Storage, standardizes them into BigQuery, quarantines invalid rows, and produces daily cell KPIs.
 
-```mermaid
-flowchart LR
-  GCS["Cloud Storage landing/"] -->|object finalized| CF["Cloud Functions Gen 2"]
-  CF --> N["Normalize, validate, retain source metadata"]
-  N --> B["BigQuery Bronze raw_counters"]
-  B --> S["Silver counters"]
-  B --> Q["Silver quarantine_counters"]
-  S --> G["Gold daily_cell_kpis"]
-  S --> DQ["Gold data_quality_results"]
-  Q --> DQ
-  G --> DQ
-```
+![Architecture diagram](docs/screenshots/architecture.png)
 
 The function processes new objects; a one-time backfill uses the same ingestion path for objects uploaded before the trigger was deployed. BigQuery SQL builds Silver, quarantine, Gold, and the persisted data-quality results.
 
