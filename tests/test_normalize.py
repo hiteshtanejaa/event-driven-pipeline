@@ -35,6 +35,41 @@ def test_normalizes_vendor_a_row_and_preserves_unknown_cell():
     assert row.validation_errors == ()
 
 
+def test_rejects_vendor_a_row_with_period_start_not_on_quarter_hour_boundary():
+    record = vendor_a_record()
+    record["period_start"] = "2026-11-02T00:07:00Z"
+
+    row = normalize_record(record, "vendor_a", "vendor_a_batch.csv")
+
+    assert (
+        "period_start must be on a quarter-hour boundary "
+        "(minutes must be 00, 15, 30, or 45 or seconds and microseconds must be 0)"
+        in row.validation_errors
+    )
+
+
+def test_rejects_period_start_with_nonzero_seconds():
+    record = vendor_a_record()
+    record["period_start"] = "2026-11-02T00:15:30Z"
+
+    row = normalize_record(record, "vendor_a", "vendor_a_batch.csv")
+
+    assert any(
+        "period_start must be on a quarter-hour boundary" in error
+        for error in row.validation_errors
+    )
+
+
+def test_rejects_vendor_a_row_with_erab_drops_exceeding_rrc_success():
+    record = vendor_a_record()
+    record["rrc_success"] = "100"
+    record["erab_drops"] = "101"
+
+    row = normalize_record(record, "vendor_a", "vendor_a_batch.csv")
+
+    assert "erab_drops must not exceed rrc_success" in row.validation_errors
+
+
 def test_converts_vendor_b_kilobytes_to_megabytes():
     record = {
         "interval_start_utc": "2026-11-02T00:00:00Z",

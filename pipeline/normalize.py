@@ -70,6 +70,20 @@ class NormalizedRow:
     validation_errors: tuple[str, ...]
 
 
+def _validate_period_start_quarter_hour(
+    period_start: datetime | None, errors: list[str]
+) -> None:
+    if period_start is not None and (
+        period_start.minute % 15 != 0
+        or period_start.second != 0
+        or period_start.microsecond != 0
+    ):
+        errors.append(
+            "period_start must be on a quarter-hour boundary "
+            "(minutes must be 00, 15, 30, or 45 or seconds and microseconds must be 0)"
+        )
+
+
 def detect_vendor(source_file: str | Path) -> str:
     filename = str(source_file).replace("\\", "/").rsplit("/", 1)[-1]
     for vendor in _VENDOR_COLUMNS:
@@ -155,6 +169,8 @@ def normalize_record(
                 errors.append(f"{field} must be an integer")
                 number = None
         parsed[field] = number
+
+    _validate_period_start_quarter_hour(period_start, errors)
 
     if vendor == "vendor_b":
         for field in ("dl_volume_mb", "ul_volume_mb"):
