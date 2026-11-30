@@ -155,6 +155,10 @@ def _test_rows():
             generated_at="2026-11-02T06:00:00Z",
             row_number=2,
         ),
+        _counter(
+            "C12349",
+            "unknown-cell",
+        ),
     ]
     return rows
 
@@ -212,6 +216,8 @@ INSERT INTO cells VALUES
 {_temporary_silver_sql()}
 SELECT
   cell_id, source_uri, source_generation, source_row_number, rrc_success,
+  is_reference_cell,
+  site_id,
   (SELECT COUNT(*) FROM `quarantine_result`) AS quarantined_rows
 FROM `silver_result`
 ORDER BY cell_id;
@@ -223,7 +229,7 @@ ORDER BY cell_id;
     )
     rows = {row.cell_id: row for row in job.result()}
 
-    assert len(rows) == 6
+    assert len(rows) == 7
     assert rows["C90001"].source_uri.endswith("/older-valid.csv")
     assert rows["C90001"].rrc_success == 90
     assert rows["C90002"].rrc_success == 95
@@ -232,3 +238,5 @@ ORDER BY cell_id;
     assert rows["C90005"].source_generation == "2"
     assert rows["C90006"].source_row_number == 2
     assert rows["C90001"].quarantined_rows == 1
+    assert rows["C12349"].is_reference_cell is False
+    assert rows["C12349"].site_id is None
