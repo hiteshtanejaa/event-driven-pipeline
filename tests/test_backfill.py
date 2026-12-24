@@ -23,13 +23,13 @@ def test_backfill_processes_each_non_directory_object_generation(monkeypatch):
     monkeypatch.setattr(backfill, "process_gcs_object", process)
 
     seen, processed, failed = backfill.backfill_landing_bucket(
-        "assessment-bucket", "assessment-project"
+        "test-bucket", "test-project"
     )
 
     assert (seen, processed, failed) == (2, 2, 0)
     assert process.call_args_list == [
-        call("assessment-bucket", "landing/2026-11-02/vendor_a_batch.csv", "12345"),
-        call("assessment-bucket", "landing/2026-11-03/vendor_b_batch.parquet", "67890"),
+        call("test-bucket", "landing/2026-11-02/vendor_a_batch.csv", "12345"),
+        call("test-bucket", "landing/2026-11-03/vendor_b_batch.parquet", "67890"),
     ]
 
 
@@ -45,12 +45,12 @@ def test_backfill_continues_after_a_file_failure(monkeypatch, caplog):
     monkeypatch.setattr(backfill, "process_gcs_object", process)
 
     seen, processed, failed = backfill.backfill_landing_bucket(
-        "assessment-bucket", "assessment-project"
+        "test-bucket", "test-project"
     )
 
     assert (seen, processed, failed) == (2, 1, 1)
     assert (
-        "Failed processing gs://assessment-bucket/landing/vendor_a_bad.csv"
+        "Failed processing gs://test-bucket/landing/vendor_a_bad.csv"
         in caplog.text
     )
     assert process.call_count == 2

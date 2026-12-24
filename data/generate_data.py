@@ -1,4 +1,4 @@
-"""Generate the synthetic cell-performance feeds for the ARC Insights GCP data engineering assessment.
+"""Generate synthetic mobile-network cell-performance feeds for the portfolio project.
 
 Run it once (Cloud Shell works fine):
 

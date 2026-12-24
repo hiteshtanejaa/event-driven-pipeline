@@ -1,6 +1,7 @@
-# The data
+# Synthetic data
 
 `python data/generate_data.py --out output` writes three days of data for 60 cells.
+The generated files are sample inputs for this portfolio project; they do not contain real network or customer data.
 
 ## Reference data
 
@@ -53,7 +54,7 @@ Same measures, different names and units:
 | cell_availability | availability_pct | |
 | export_ts | generated_at | |
 
-## Rules the business has given you
+## Data handling expectations
 
 - A cell and 15-minute interval should appear once in the curated data. If a vendor sends the same interval again, the most recent export wins.
 - Rows that break basic logic (for example, more successes than attempts) must not reach the curated layer, but must not be silently lost either.

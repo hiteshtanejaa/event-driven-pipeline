@@ -19,6 +19,12 @@ __pycache__/
 venv/
 .pytest_cache/
 
+# personal and local-only documents
+CV/
+/INTERVIEW_PREP.md
+/TODO.md
+/SUBMISSION.md
+
 # terraform
 .terraform/
 *.tfstate

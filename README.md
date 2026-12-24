@@ -1,167 +1,128 @@
-# ARC Insights – GCP data engineering assessment
+# Telecom Network Performance Data Platform
 
-Thank you for taking this on. You'll build a small but complete data pipeline on Google Cloud, then walk us through it on a 20-minute call. The deadline is in the email we sent you.
+An end-to-end Google Cloud portfolio project that ingests synthetic mobile-network counter files from three vendors, standardizes and validates the data, and produces daily KPIs for each radio cell.
 
-There's no trick. We want to see how you structure a pipeline, how you handle messy data, how much Python and SQL you write yourself, and how clearly you explain your choices.
+This is a implementation based on a data-engineering project brief. The feeds are generated locally; no customer or network data is included.
 
-## The scenario
+![Pipeline architecture](docs/screenshots/architecture.png)
 
-A mobile network operator receives performance counters from its radio cells every 15 minutes. Three equipment vendors send them as files into a landing area. The network team wants one trusted table of daily KPIs per cell, so they can spot cells that are failing or overloaded.
+## Project overview
 
-The feeds are not clean. Expect what real feeds do: the same data arriving more than once, corrections sent after the fact, late files, rows that make no sense, and vendors that don't agree on column names or units. [DATA.md](DATA.md) describes the files.
+Three vendors provide cell performance counters in CSV and Parquet files. Their schemas and traffic units differ. The platform loads the files into BigQuery, preserves source lineage, isolates invalid records, resolves valid corrections, enriches readings with cell reference data, and builds daily reporting tables.
 
-## Before you start
+| Area | Implementation |
+|---|---|
+| Landing | Private Cloud Storage bucket |
+| Event handling | Eventarc routes object-finalized events to a Cloud Functions (2nd gen) Python 3.11 function |
+| Normalization | Python maps vendor schemas, converts Vendor B traffic from KB to MB, parses UTC timestamps, and validates rows |
+| Warehouse | BigQuery Bronze, Silver, quarantine, and Gold tables |
+| Data quality | SQL checks persisted to a readable BigQuery results table |
+| Region | `europe-west2` |
 
-1. **Make your own copy of this repository.**
-   - Click **Use this template → Create a new repository** (top right of this page).
-   - Create it in your own GitHub account, name it `gcp-de-assessment-<your first name>` and set it to **Private**.
-   - In your new repository, go to **Settings → Collaborators → Add people** and add **`arcinsights`**. That's how we see your work.
-   - Do all your work there. Don't fork this repository or open pull requests against it.
-2. **Create your own Google Cloud project.** New accounts get free credit, which is far more than this needs.
-3. **Set a budget alert** (Billing → Budgets & alerts) at £10, so nothing surprises you.
-4. **Use one region throughout:** `europe-west2` (London) for buckets, BigQuery and services.
-5. **Generate the data** (Cloud Shell has Python ready):
-   ```bash
-   pip install -r requirements.txt
-   python data/generate_data.py --out output
-   ```
-6. **Never commit service-account key files.** The `.gitignore` blocks the common ones; use your own login or the service's identity instead.
+The generated sample contains 60 reference cells, three days of counter feeds, late arrivals, repeated or corrected data, malformed values, and unknown cell IDs.
 
-Do not create a Cloud Composer environment or leave Dataproc clusters running. They charge by the hour even when idle, and you don't need them here.
+## My contribution
 
-## Choose your track
+I designed and implemented the pipeline end to end: the Cloud Storage event-driven ingestion path, Python vendor normalization and validation, idempotent BigQuery loading and backfill, Silver/quarantine and Gold SQL, data-quality checks, and automated tests. I deployed and verified the GCP components, investigated sample-data coverage gaps, and measured query bytes and modeled operating costs. This is a build using synthetic data not on client's data.
 
-Your email tells you which track we'd like you to take. If it doesn't, take the **Core** track.
+## Data flow
 
-### Core track (everyone except the SQL track)
+1. Vendor files land under `landing/` in Cloud Storage. The cell reference file is loaded into `bronze.cells`.
+2. Eventarc sends a finalized-object event to the ingestion function.
+3. The function reads the specific object generation, normalizes and validates rows, and loads them with source metadata into `bronze.raw_counters`.
+4. `sql/silver.sql` writes invalid rows to `silver.quarantine_counters` with readable reasons. It selects the latest valid counter per `(cell_id, period_start)` and enriches it with cell reference details. Unknown cells remain in Silver with `is_reference_cell = FALSE`.
+5. `sql/gold.sql` aggregates Silver into one daily KPI row per cell.
+6. `sql/data_quality.sql` persists uniqueness, quarantine, reference, interval-limit, and coverage checks in `gold.data_quality_results`.
 
-1. **Landing.** Create a Cloud Storage bucket and upload the files from `output/landing/` and `output/reference/`.
-2. **Ingestion.** Write a Python service on Cloud Run or Cloud Functions that is triggered when a file lands, reads it (CSV or Parquet) and loads it into a raw BigQuery table. Keep the file name and load time with every row. Loading the same file twice must not double-count anything.
-3. **Staging.** Standardise the vendors into one schema (names, types, units). Keep only the latest version of each cell and 15-minute interval. Send rows that fail validation to a quarantine table, with the reason.
-4. **Curated.** Build a daily KPI table per cell, joined to the cell reference data, with at least:
-   - RRC setup success rate (`rrc_success / rrc_attempts`)
-   - drop rate (`erab_drops / rrc_success`)
-   - downlink and uplink traffic in GB
-   - average availability and peak average active users
+**Operational boundary:** object ingestion is event-driven. Silver, Gold, and data-quality SQL are run as separate commands; this repository does not currently orchestrate those transformations end to end.
 
-   Partition and cluster it sensibly, and note the bytes scanned by a typical query before and after.
-5. **Data quality.** At least four checks, for example row counts against files received, duplicates, nulls in keys, freshness. Show their results somewhere a person could read them.
-6. **Tests.** pytest tests for your parsing and validation logic.
-7. **Write-up.** Fill in [SUBMISSION.md](SUBMISSION.md).
+## Design decisions
 
-You can build the staging and curated layers in BigQuery SQL, Dataform or dbt. Your choice, but explain it.
+- **Idempotent file retries:** a stable BigQuery load-job ID is derived from bucket, object name, and object generation. Retrying the same object version does not load it twice; an overwritten object has a new generation.
+- **Valid correction policy:** invalid versions are quarantined before ranking. Silver chooses the newest valid version, falling back to an older valid version if a newer correction is invalid. Deterministic metadata fields break timestamp ties.
+- **Keep bad input inspectable:** invalid rows are retained in Bronze and copied to quarantine with validation reasons rather than silently discarded.
+- **Preserve unknown cells:** a left join enriches counters without dropping valid readings whose IDs are absent from the reference table.
+- **Use the right layer for each job:** Python handles file formats, vendor mapping, unit conversion, and row-level validation. BigQuery SQL handles deduplication, relational transformations, aggregation, and data-quality checks.
+- **Counter-weighted KPIs:** daily setup and drop rates are calculated from summed numerators and denominators, not averages of interval percentages. Traffic uses the documented `1,024 MB = 1 GB` convention.
+- **Query layout:** Gold is partitioned by `report_date` and clustered by `cell_id` and `region`.
 
-### Lead track
+## Verified results
 
-Everything in the Core track, plus a low-level design in `docs/LLD.md` (two pages at most) for taking this to production at 10,000 cells and a few hundred files an hour. Cover:
+The following is a recorded BigQuery snapshot from **29 November 2026**, not a claim about a currently running deployment:
 
-- orchestration choice and why (e.g. Composer, Workflows, event-driven)
-- environments, CI/CD and how changes are promoted
-- IAM and service accounts
-- monitoring, alerting and how a failed or late file is handled at 3am
-- backfills and reprocessing
-- cost: what drives it and how you'd control it
-- how you'd split the work into user stories for a team of three engineers
+- **Bronze:** 17,881 rows from 39 objects; 36 rows had validation errors.
+- **Silver:** 17,246 valid, unique cell/interval rows, including 13 valid readings for unknown cell `C99999`. No duplicate cell/interval keys were found; all invalid Bronze rows had a quarantine record with a reason.
+- **Gold:** 184 cell-day rows for 2–5 November, including a one-row smoke-test day. Recomputing traffic from Silver found zero mismatched Gold rows.
+- **Data quality:** 7 checks passed, 1 coverage check warned, and 0 checks failed in the persisted snapshot.
+- **Coverage investigation:** 45 cell-days were incomplete. Across the 41 incomplete reference-cell days, 48 intervals were missing: 14 had invalid source rows with no valid replacement, and 34 had no matching Bronze cell/interval key. Source inspection traced the latter to blank cell IDs, malformed timestamps, and IDs changed to `C99999`. Source records were not rewritten; invalid rows remain quarantined and unknown IDs remain flagged.
 
-### SQL and data quality track
+The warning is a coverage signal, not 45 missing readings: it counts cell-and-date combinations with fewer than the expected 96 valid 15-minute intervals. The 48 missing intervals above refer specifically to the 41 incomplete reference-cell days.
 
-1. Upload the files to Cloud Storage and load them into BigQuery raw tables (the `bq` command line or the console is fine).
-2. Steps 3, 4 and 5 of the Core track in BigQuery SQL. You can use scheduled queries.
-3. A one-page Looker Studio report on your curated table.
-4. Fill in [SUBMISSION.md](SUBMISSION.md).
+## Query and cost observations
 
-Python is optional on this track, but using it to load files counts in your favour.
+- For the same setup-success query over 2–4 November and two cells, the Silver query processed **538.94 KB**; the partition-filtered Gold query processed **4.29 KB**, about **99.2% fewer bytes processed**.
+- Both benchmark queries were billed at BigQuery's **10 MB minimum**. This small benchmark shows lower bytes scanned, not lower billed bytes per query.
+- A pricing-calculator model estimated around **£0.05/month gross** for the measured small workload. This is an estimate, not an observed bill; free-trial credits are excluded. Eventarc was not listed in the calculator and Cloud Build was treated as deployment-time usage.
+- The assumptions and calculator line items are in [Cost Estimate Summary.csv](docs/Cost%20Estimate%20Summary.csv).
 
-## Optional extras
+## Testing
 
-Only once your track is working end to end:
-
-- Terraform for the bucket, datasets and service accounts
-- a GitHub Actions workflow that runs your tests on every push
-- Dataform or dbt, if you used plain SQL
-- a Looker Studio report (Core and Lead tracks)
-- a short note on how you'd change the design for streaming, e.g. with Pub/Sub and Dataflow
-
-## Local development (Core track)
-
-Install the runtime and test dependencies, then run the parser and ingestion unit tests:
+Run the local tests:
 
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-`main.py` is the Cloud Functions entry point for Cloud Storage object-finalize events. It processes files under `landing/`, normalizes each feed, retains source metadata and the original row payload in `bronze.raw_counters`, and uses the object generation to make BigQuery load-job retries idempotent. The function's runtime identity needs permission to read the landing bucket and create jobs/write rows in the Bronze dataset.
+The last recorded local run completed with **27 passed and 1 skipped**. The skipped test is the opt-in BigQuery integration test, which requires `BIGQUERY_TEST_PROJECT` (and optionally `BIGQUERY_TEST_LOCATION`) plus Google Cloud credentials. It runs the production Silver SQL against temporary tables; it does not modify production tables.
 
-To backfill objects that were uploaded before the event trigger was deployed, install the runtime dependencies and run the one-time script from the source directory:
+The unit tests cover vendor normalization, unit conversion, timestamp and metric validation, idempotent job IDs, and backfill behavior.
+
+## Run and deploy
+
+Local test data and tests do not require a Google Cloud project:
+
+```bash
+python data/generate_data.py --out output
+python -m pytest
+```
+
+For a cloud deployment, configure a project and use `europe-west2`; create a private landing bucket and the `bronze`, `silver`, and `gold` BigQuery datasets; load the reference cells; then deploy the Gen 2 function with a runtime service account. Grant that identity only the required bucket read, BigQuery job, and Bronze write permissions. Configure the Storage finalized-object Eventarc trigger and required function environment variables. The SQL files currently use project-qualified BigQuery table names, so update those names for a different project.
+
+To reprocess existing landing objects safely:
 
 ```bash
 pip install -r requirements.txt
 python -m pipeline.backfill \
-  --project=arcinsight-de-assess-hitesh \
-  --bucket=arcinsight-de-assess-hitesh-landing
+  --project=YOUR_PROJECT_ID \
+  --bucket=YOUR_LANDING_BUCKET
 ```
 
-The script processes each non-directory object under `landing/` using its current generation and the same ingestion function as the event handler. It reports per-object failures and exits nonzero if any object fails. Reprocessing an already loaded object generation, including the smoke-test object, is safe because its BigQuery load-job ID is stable.
-
-## Silver layer
-
-`sql/silver.sql` creates or replaces `silver.quarantine_counters` and `silver.counters`. It keeps invalid Bronze records with readable reasons in quarantine, chooses the newest valid record per cell and 15-minute interval with deterministic tie-breakers, and left-joins the cell reference so unknown cell IDs remain in Silver with `is_reference_cell = FALSE`.
-
-Run the script from the repository root in an authenticated Cloud Shell session:
+After ingestion and reference loading, execute the SQL scripts in order from an authenticated Cloud Shell:
 
 ```bash
-bq query --project_id=arcinsight-de-assess-hitesh \
-  --location=europe-west2 \
+bq query --project_id=YOUR_PROJECT_ID --location=europe-west2 \
   --use_legacy_sql=false "$(cat sql/silver.sql)"
-```
 
-## Gold layer
-
-`sql/gold.sql` creates or replaces `gold.daily_cell_kpis`, with one row per cell and UTC date. It calculates counter-weighted setup success and drop rates, sums traffic using the documented `1,024 MB = 1 GB` convention, averages interval availability, and records the peak interval average active users. It includes interval coverage and reference attributes, and partitions by report date while clustering by cell and region.
-
-The current table includes the one-row `vendor_a_smoke_test.csv` upload on 2026-11-05; the generated assessment feeds cover 2026-11-02 through 2026-11-04.
-
-Run it after the Silver tables have been created:
-
-```bash
-bq query --project_id=arcinsight-de-assess-hitesh \
-  --location=europe-west2 \
+bq query --project_id=YOUR_PROJECT_ID --location=europe-west2 \
   --use_legacy_sql=false "$(cat sql/gold.sql)"
-```
 
-## Data quality checks
-
-`sql/data_quality.sql` creates or replaces `gold.data_quality_results` with a timestamped result for each check. It checks Silver uniqueness, invalid-row routing, quarantine reasons, reference flags, Gold uniqueness, interval-count limits, and incomplete coverage. Incomplete coverage is reported as a warning because quarantined intervals, sparse unknown-cell data, and the one-row smoke-test day are known contributors.
-
-Run it after the Silver and Gold tables have been created:
-
-```bash
-bq query --project_id=arcinsight-de-assess-hitesh \
-  --location=europe-west2 \
+bq query --project_id=YOUR_PROJECT_ID --location=europe-west2 \
   --use_legacy_sql=false "$(cat sql/data_quality.sql)"
 ```
 
-## Using AI tools
+## Repository map
 
-You may use Claude, Copilot, Gemini, ChatGPT or any other assistant. We use them too. Two conditions:
+- `main.py`, `pipeline/`: event handler, ingestion, normalization, and backfill code
+- `sql/`: Silver, Gold, and data-quality transformations
+- `data/`: synthetic feed generator
+- `tests/`: unit tests and opt-in BigQuery integration test
+- `docs/screenshots/`: architecture and BigQuery output evidence
+- `DATA.md`: source feed and reference-data schema
 
-1. Say in SUBMISSION.md what you used and for what.
-2. You must be able to explain every part of what you submit. On the call we'll ask you to share your screen and make a small change to your code without an assistant.
+## Evidence
 
-## How to submit
-
-- Commit as you go and push to your private copy before the deadline. We look at the last push before the deadline, so steady commits over the weekend are better than one at the end.
-- Check that `arcinsights` is a collaborator on your copy. If we can't see it, we can't review it.
-- We can't see inside your Google Cloud project, so put screenshots in `docs/screenshots/`: your BigQuery datasets, a sample of the curated table, the quarantine table and your data-quality results.
-- Keep the project running until after your call, then delete it.
-
-## The call
-
-20 minutes, booked through the link in your email, recorded with your agreement so we can review it afterwards. Roughly:
-
-- 5 minutes: walk us through your design
-- 10 minutes: questions, and one small live change
-- 5 minutes: what you'd do next and anything you'd like to ask
-
-Expect to spend 8–12 hours. A working end-to-end pipeline with a clear write-up beats a half-finished one with every extra. If you run out of time, say what's missing and how you would finish it.
+- [BigQuery datasets](docs/screenshots/bigquery-datasets.png)
+- [Gold daily KPI sample](docs/screenshots/gold-daily-kpis.png)
+- [Silver quarantine sample](docs/screenshots/silver-quarantine.png)
+- [Data-quality results](docs/screenshots/data-quality-results.png)

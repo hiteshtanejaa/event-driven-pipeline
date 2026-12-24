@@ -10,13 +10,13 @@ from pipeline.normalize import normalize_record
 
 def test_load_job_id_is_stable_for_same_object_generation():
     first = build_load_job_id(
-        "assessment-bucket", "landing/vendor_a_batch.csv", "12345"
+        "test-bucket", "landing/vendor_a_batch.csv", "12345"
     )
     retry = build_load_job_id(
-        "assessment-bucket", "landing/vendor_a_batch.csv", "12345"
+        "test-bucket", "landing/vendor_a_batch.csv", "12345"
     )
     new_generation = build_load_job_id(
-        "assessment-bucket", "landing/vendor_a_batch.csv", "12346"
+        "test-bucket", "landing/vendor_a_batch.csv", "12346"
     )
 
     assert first == retry
@@ -43,7 +43,7 @@ def test_raw_record_keeps_source_and_validation_metadata():
 
     record = normalized_row_to_record(
         row,
-        "assessment-bucket",
+        "test-bucket",
         "landing/vendor_a_batch.csv",
         "12345",
         1,
@@ -52,7 +52,7 @@ def test_raw_record_keeps_source_and_validation_metadata():
     serialized = serialize_records([record])
 
     assert record["source_uri"] == (
-        "gs://assessment-bucket/landing/vendor_a_batch.csv"
+        "gs://test-bucket/landing/vendor_a_batch.csv"
     )
     assert record["source_generation"] == "12345"
     assert record["cell_id"] == "C99999"
